@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ヤフオク質問返信ツール</title>
+<style>
+  :root {
+    --accent: #e02f2f;
+    --accent-dark: #b81f1f;
+    --bg: #f5f4f0;
+    --card: #ffffff;
+    --border: #ddd8d0;
+    --text: #2b2b2b;
+    --muted: #8a857c;
+    --chip-on: #e02f2f;
+    --chip-on-text: #fff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+  }
+  header {
+    background: var(--accent);
+    color: #fff;
+    padding: 14px 20px;
+  }
+  header h1 { margin: 0; font-size: 1.15rem; }
+  header p { margin: 2px 0 0; font-size: .78rem; opacity: .85; }
+  main { max-width: 760px; margin: 0 auto; padding: 16px 14px 60px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+  }
+  .card h2 {
+    margin: 0 0 8px;
+    font-size: .95rem;
+    color: var(--accent-dark);
+  }
+  textarea {
+    width: 100%;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+    font: inherit;
+    resize: vertical;
+    background: #fdfdfc;
+  }
+  textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  #question { min-height: 90px; }
+  #reply { min-height: 180px; }
+  .muted { color: var(--muted); font-size: .8rem; margin-top: 6px; }
+  /* チップ */
+  .chip-group { margin-bottom: 4px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    border: 1px solid var(--border);
+    background: #faf9f7;
+    border-radius: 999px;
+    padding: 6px 14px;
+    font: inherit;
+    font-size: .85rem;
+    cursor: pointer;
+    transition: background .15s, color .15s;
+  }
+  .chip:hover { border-color: var(--accent); }
+  .chip.on {
+    background: var(--chip-on);
+    color: var(--chip-on-text);
+    border-color: var(--chip-on);
+  }
+  .chip.hit:not(.on) { border-color: var(--accent); color: var(--accent-dark); }
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 10px;
+    flex-wrap: wrap;
+  }
+  #charcount { font-size: .8rem; color: var(--muted); }
+  #charcount.over { color: var(--accent); font-weight: bold; }
+  button.primary {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 22px;
+    font: inherit;
+    font-size: .95rem;
+    cursor: pointer;
+  }
+  button.primary:hover { background: var(--accent-dark); }
+  button.ghost {
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 14px;
+    font: inherit;
+    font-size: .82rem;
+    cursor: pointer;
+    color: var(--text);
+  }
+  button.ghost:hover { border-color: var(--accent); color: var(--accent-dark); }
+  /* テンプレ編集 */
+  details.card summary {
+    cursor: pointer;
+    font-weight: bold;
+    color: var(--accent-dark);
+    font-size: .95rem;
+  }
+  .tpl-edit {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+    margin-top: 10px;
+    background: #fbfaf8;
+  }
+  .tpl-edit .fields {
+    display: grid;
+    grid-template-columns: 1fr 110px;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+  .tpl-edit input {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 8px;
+    font: inherit;
+    font-size: .85rem;
+    width: 100%;
+  }
+  .tpl-edit label { font-size: .72rem; color: var(--muted); display: block; }
+  .tpl-edit textarea { min-height: 70px; font-size: .85rem; }
+  .tpl-edit .del { float: right; color: var(--accent); }
+  .gc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .gc-grid label { font-size: .78rem; color: var(--muted); }
+  .gc-grid textarea { min-height: 50px; font-size: .85rem; }
+  @media (max-width: 560px) { .gc-grid { grid-template-columns: 1fr; } }
+  #toast {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #333;
+    color: #fff;
+    padding: 10px 24px;
+    border-radius: 999px;
+    font-size: .9rem;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .25s;
+  }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ヤフオク質問返信ツール</h1>
+  <p>質問文を貼り付けると返信案を自動で組み立てます</p>
+</header>
+<main>
+
+  <section class="card">
+    <h2>1. 届いた質問を貼り付け</h2>
+    <textarea id="question" placeholder="ヤフオクに届いた質問文をここに貼り付けてください（貼ると自動で内容を判定します）"></textarea>
+    <div class="muted" id="detect-info">質問を貼ると、当てはまる返信テンプレが自動で選ばれます。</div>
+  </section>
+
+  <section class="card">
+    <h2>2. 返信に入れる内容（クリックで切り替え）</h2>
+    <div class="chips" id="chips"></div>
+    <div class="muted">赤=返信に入れる ／ 赤枠=キーワードに反応したが未選択 ／ 同じ系統（値下げの可否など）はどちらか一方だけ選べます。</div>
+  </section>
+
+  <section class="card">
+    <h2>3. 返信文（そのまま編集もできます）</h2>
+    <textarea id="reply"></textarea>
+    <div class="row">
+      <span id="charcount"></span>
+      <button class="primary" id="copy">返信文をコピー</button>
+    </div>
+  </section>
+
+  <details class="card" id="editor">
+    <summary>テンプレートの編集（自動保存されます）</summary>
+    <div class="gc-grid" style="margin-top:10px">
+      <div>
+        <label>書き出し（あいさつ）</label>
+        <textarea id="greeting"></textarea>
+      </div>
+      <div>
+        <label>締めの文</label>
+        <textarea id="closing"></textarea>
+      </div>
+    </div>
+    <div id="tpl-list"></div>
+    <div class="row">
+      <button class="ghost" id="add-tpl">＋ テンプレを追加</button>
+      <button class="ghost" id="reset-tpl">初期状態に戻す</button>
+    </div>
+  </details>
+
+</main>
+<div id="toast">コピーしました</div>
+
+<script>
+const STORE_KEY = "yafuoku_reply_v1";
+
+const DEFAULT_DATA = {
+  greeting: "ご質問ありがとうございます。",
+  closing: "ご検討のほどよろしくお願いいたします。",
+  templates: [
+    {
+      name: "値下げ：お断り",
+      group: "値下げ",
+      keywords: "値下げ,値引,お値引き,即決,お気持ち,安く,円でお願い,円で購入,希望価格",
+      body: "大変申し訳ございませんが、お値下げは考えておりません。現在の価格でのご検討をお願いいたします。"
+    },
+    {
+      name: "値下げ：検討します",
+      group: "値下げ",
+      keywords: "値下げ,値引,お値引き,即決,お気持ち,安く,円でお願い,円で購入,希望価格",
+      body: "お値下げの件、承知いたしました。〇〇円までであれば対応可能です。ご希望に添えるようでしたら、あらためてご連絡ください。"
+    },
+    {
+      name: "送料について",
+      group: "送料",
+      keywords: "送料,配送料,発送方法,着払い,ゆうパック,宅急便,送料込み,いくらですか",
+      body: "送料につきましては、商品説明に記載の発送方法をご確認ください。ご落札後、お届け先の都道府県が確定しましたら正確な送料をご案内いたします。"
+    },
+    {
+      name: "同梱発送OK",
+      group: "同梱",
+      keywords: "同梱,まとめて,おまとめ,複数落札,まとめ買い,一緒に",
+      body: "複数ご落札いただいた場合の同梱発送は可能です。ご落札後、取引メッセージにてその旨をお知らせください。同梱できる場合は送料をおまとめしてご案内いたします。"
+    },
+    {
+      name: "商品の状態",
+      group: "状態",
+      keywords: "状態,傷,キズ,きず,汚れ,スレ,使用感,動作,不具合,サイズ,寸法,付属,欠品,匂い,におい,破れ,割れ,ヒビ,凹み",
+      body: "商品の状態につきましては、掲載しております写真と商品説明のとおりです。中古品のため細かな使用感はご容赦いただき、写真にてご確認のうえご入札をお願いいたします。"
+    },
+    {
+      name: "引き取り：不可",
+      group: "引き取り",
+      keywords: "引き取り,引取,手渡し,直接,来店,取りに",
+      body: "申し訳ございませんが、直接のお引き取りには対応しておりません。発送でのお取引をお願いいたします。"
+    },
+    {
+      name: "引き取り：OK",
+      group: "引き取り",
+      keywords: "引き取り,引取,手渡し,直接,来店,取りに",
+      body: "直接のお引き取りも可能です。ご落札後、取引メッセージにて日時のご相談をお願いいたします。"
+    },
+    {
+      name: "発送はいつ？",
+      group: "発送時期",
+      keywords: "いつ発送,発送はいつ,発送日,発送まで,何日で,即日,すぐに発送,到着",
+      body: "発送はお支払い確認後、1〜2日以内を予定しております。"
+    },
+    {
+      name: "支払い方法",
+      group: "支払い",
+      keywords: "支払,決済,振込,振り込み,代引,領収書",
+      body: "お支払いはYahoo!かんたん決済のみの対応となります。"
+    }
+  ]
+};
+
+let data = loadData();
+let selected = new Set();   // 選択中テンプレのindex
+let hits = new Set();       // キーワードに反応したindex
+
+function loadData() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (raw) {
+      const d = JSON.parse(raw);
+      if (d && Array.isArray(d.templates)) return d;
+    }
+  } catch (e) {}
+  return JSON.parse(JSON.stringify(DEFAULT_DATA));
+}
+function saveData() {
+  localStorage.setItem(STORE_KEY, JSON.stringify(data));
+}
+
+/* ---- 判定 ---- */
+function splitKeywords(s) {
+  return (s || "").split(/[,、\s]+/).filter(Boolean);
+}
+function detect() {
+  const text = document.getElementById("question").value;
+  hits = new Set();
+  selected = new Set();
+  if (text.trim()) {
+    const matchedGroups = new Set();
+    data.templates.forEach((t, i) => {
+      if (splitKeywords(t.keywords).some(k => text.includes(k))) {
+        hits.add(i);
+      }
+    });
+    // 同グループはキーワードに反応した最初の1つだけ自動選択
+    data.templates.forEach((t, i) => {
+      if (hits.has(i) && !matchedGroups.has(t.group)) {
+        matchedGroups.add(t.group);
+        selected.add(i);
+      }
+    });
+    const info = document.getElementById("detect-info");
+    info.textContent = selected.size
+      ? "判定結果: " + [...selected].map(i => data.templates[i].name).join(" ／ ")
+      : "当てはまるテンプレが見つかりませんでした。下のボタンから手動で選んでください。";
+  } else {
+    document.getElementById("detect-info").textContent =
+      "質問を貼ると、当てはまる返信テンプレが自動で選ばれます。";
+  }
+  renderChips();
+  buildReply();
+}
+
+/* ---- チップ ---- */
+function renderChips() {
+  const box = document.getElementById("chips");
+  box.innerHTML = "";
+  data.templates.forEach((t, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "chip" + (selected.has(i) ? " on" : "") + (hits.has(i) ? " hit" : "");
+    b.textContent = t.name;
+    b.onclick = () => toggle(i);
+    box.appendChild(b);
+  });
+}
+function toggle(i) {
+  if (selected.has(i)) {
+    selected.delete(i);
+  } else {
+    // 同グループの他テンプレを外す
+    const g = data.templates[i].group;
+    [...selected].forEach(j => {
+      if (data.templates[j] && data.templates[j].group === g) selected.delete(j);
+    });
+    selected.add(i);
+  }
+  renderChips();
+  buildReply();
+}
+
+/* ---- 返信文の組み立て ---- */
+function buildReply() {
+  const parts = [];
+  if (data.greeting.trim()) parts.push(data.greeting.trim());
+  [...selected].sort((a, b) => a - b).forEach(i => {
+    if (data.templates[i]) parts.push(data.templates[i].body.trim());
+  });
+  if (selected.size && data.closing.trim()) parts.push(data.closing.trim());
+  document.getElementById("reply").value = parts.join("\n\n");
+  updateCount();
+}
+function updateCount() {
+  const len = document.getElementById("reply").value.length;
+  const el = document.getElementById("charcount");
+  el.textContent = len + " 文字（ヤフオクの回答は500文字まで）";
+  el.classList.toggle("over", len > 500);
+}
+
+/* ---- コピー ---- */
+document.getElementById("copy").onclick = async () => {
+  const text = document.getElementById("reply").value;
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (e) {
+    const ta = document.getElementById("reply");
+    ta.select();
+    document.execCommand("copy");
+  }
+  const toast = document.getElementById("toast");
+  toast.classList.add("show");
+  setTimeout(() => toast.classList.remove("show"), 1500);
+};
+
+/* ---- テンプレ編集 ---- */
+function renderEditor() {
+  document.getElementById("greeting").value = data.greeting;
+  document.getElementById("closing").value = data.closing;
+  const list = document.getElementById("tpl-list");
+  list.innerHTML = "";
+  data.templates.forEach((t, i) => {
+    const div = document.createElement("div");
+    div.className = "tpl-edit";
+    div.innerHTML = `
+      <button class="ghost del" data-i="${i}">削除</button>
+      <div class="fields">
+        <div><label>ボタン名</label><input class="e-name" value=""></div>
+        <div><label>グループ（同グループは択一）</label><input class="e-group" value=""></div>
+      </div>
+      <label>反応するキーワード（カンマ区切り）</label>
+      <input class="e-kw" style="margin-bottom:6px">
+      <label>返信文</label>
+      <textarea class="e-body"></textarea>
+    `;
+    div.querySelector(".e-name").value = t.name;
+    div.querySelector(".e-group").value = t.group;
+    div.querySelector(".e-kw").value = t.keywords;
+    div.querySelector(".e-body").value = t.body;
+    div.querySelector(".e-name").oninput = e => { t.name = e.target.value; saveData(); renderChips(); };
+    div.querySelector(".e-group").oninput = e => { t.group = e.target.value; saveData(); };
+    div.querySelector(".e-kw").oninput   = e => { t.keywords = e.target.value; saveData(); };
+    div.querySelector(".e-body").oninput = e => { t.body = e.target.value; saveData(); buildReply(); };
+    div.querySelector(".del").onclick = () => {
+      if (!confirm(`「${t.name}」を削除しますか？`)) return;
+      data.templates.splice(i, 1);
+      selected = new Set();
+      saveData();
+      renderEditor();
+      detect();
+    };
+    list.appendChild(div);
+  });
+}
+document.getElementById("greeting").oninput = e => { data.greeting = e.target.value; saveData(); buildReply(); };
+document.getElementById("closing").oninput  = e => { data.closing  = e.target.value; saveData(); buildReply(); };
+document.getElementById("add-tpl").onclick = () => {
+  data.templates.push({ name: "新しいテンプレ", group: "その他" + Date.now() % 1000, keywords: "", body: "" });
+  saveData();
+  renderEditor();
+  renderChips();
+};
+document.getElementById("reset-tpl").onclick = () => {
+  if (!confirm("テンプレートをすべて初期状態に戻します。編集した内容は消えますがよろしいですか？")) return;
+  data = JSON.parse(JSON.stringify(DEFAULT_DATA));
+  selected = new Set();
+  saveData();
+  renderEditor();
+  detect();
+};
+
+document.getElementById("question").addEventListener("input", detect);
+document.getElementById("reply").addEventListener("input", updateCount);
+
+renderEditor();
+detect();
+</script>
+</body>
+</html>
